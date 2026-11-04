@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 1.7.0
+
+- Sécurité : tauri-plugin-updater 2.14.1, qui retire l'ancienne dépendance zip 4.6.1 (RUSTSEC-2026-0367/0368/0369/0429).
+
 ## 1.6.0
 
 - Sécurité : le Store installe uniquement les plugins du catalogue (l'URL envoyée par l'interface est ignorée, hôtes GitHub seulement).
