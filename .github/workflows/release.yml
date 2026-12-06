@@ -49,6 +49,17 @@ jobs:
         shell: bash
         run: node scripts/make-latest-json.mjs
 
+      - name: Post-quantum signature (ML-DSA-65)
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY_PQ: ${{ secrets.UPDATE_SIGNING_KEY_PQ }}
+        run: |
+          [ -n "$UPDATE_SIGNING_KEY_PQ" ] || { echo "UPDATE_SIGNING_KEY_PQ manquant : manifeste non signe PQ, refus"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/pq" && cp scripts/sign-update-pq.mjs "$RUNNER_TEMP/pq/"
+          npm install --prefix "$RUNNER_TEMP/pq" --ignore-scripts --no-audit --no-fund @noble/post-quantum@0.7.1
+          node "$RUNNER_TEMP/pq/sign-update-pq.mjs" plexmetaforge manifest src-tauri/target/release/bundle/nsis/latest.json
+
       - name: Attach to GitHub release
         shell: bash
         env:

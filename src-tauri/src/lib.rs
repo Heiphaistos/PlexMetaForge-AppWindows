@@ -1,3 +1,4 @@
+mod pq_update;
 mod config;
 mod database;
 mod error;
@@ -501,6 +502,7 @@ pub fn run() {
             settings: Mutex::new(loaded_settings),
         })
         .invoke_handler(tauri::generate_handler![
+            crate::pq_update::update_verify_pq,
             // Settings
             get_settings, save_settings, test_plex_connection, is_installed_build,
             // Config

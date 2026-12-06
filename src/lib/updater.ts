@@ -1,4 +1,5 @@
 import { check } from '@tauri-apps/plugin-updater';
+import { invoke } from '@tauri-apps/api/core';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { ask, message } from '@tauri-apps/plugin-dialog';
 import { open } from '@tauri-apps/plugin-shell';
@@ -38,6 +39,8 @@ export async function checkForUpdate(
     }
 
     const update = await check();
+    // Signature post-quantique (ML-DSA-65) du manifeste : refus sans elle (voir pq_update.rs).
+    if (update) await invoke('update_verify_pq', { raw: update.rawJson });
     if (!update) {
       if (!silent) await message('PlexMetaForge est à jour.', { title: TITLE });
       return false;

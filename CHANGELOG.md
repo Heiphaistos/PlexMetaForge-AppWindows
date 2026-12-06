@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 1.8.0
+
+- Mises à jour post-quantiques : le manifeste `latest.json` porte une signature ML-DSA-65 en plus de la signature minisign ; l'appli refuse une mise à jour sans les deux. Les anciennes versions continuent de se mettre à jour.
+
 ## 1.7.0
 
 - Sécurité : tauri-plugin-updater 2.14.1, qui retire l'ancienne dépendance zip 4.6.1 (RUSTSEC-2026-0367/0368/0369/0429).
