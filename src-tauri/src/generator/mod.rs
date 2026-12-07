@@ -177,9 +177,13 @@ pub fn create_plugin_from_config(plugins_dir: &PathBuf, config: &PluginConfig) -
         PluginTemplate::Universal => (true, true),
         PluginTemplate::Blank   => (false, false),
     };
+    let known = |k: &Option<String>| Some(k.as_deref().unwrap_or("").trim().to_string());
     std::fs::write(
         bundle_path.join("Contents").join("DefaultPrefs.json"),
-        templates::default_prefs_json(has_tmdb, has_lastfm),
+        templates::default_prefs_json(
+            if has_tmdb { known(&config.tmdb_api_key).as_deref().map(str::to_owned) } else { None }.as_deref(),
+            if has_lastfm { known(&config.lastfm_api_key).as_deref().map(str::to_owned) } else { None }.as_deref(),
+        ),
     )?;
 
     // __init__.py
@@ -193,13 +197,14 @@ pub fn create_plugin_from_config(plugins_dir: &PathBuf, config: &PluginConfig) -
     };
 
     // Injecter les clés API directement dans le code si fournies
+    let safe_key = |k: &str| k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
     if let Some(ref k) = config.tmdb_api_key {
-        if !k.is_empty() {
+        if !k.is_empty() && safe_key(k) {
             init_py = init_py.replace(r#"Prefs["tmdb_api_key"]"#, &format!("\"{}\"", k));
         }
     }
     if let Some(ref k) = config.lastfm_api_key {
-        if !k.is_empty() {
+        if !k.is_empty() && safe_key(k) {
             init_py = init_py.replace(r#"Prefs["lastfm_api_key"]"#, &format!("\"{}\"", k));
             // Variante Prefs.get() utilisée dans certains templates
             init_py = init_py.replace(r#"Prefs.get("lastfm_api_key","")"#, &format!("\"{}\"", k));
@@ -218,7 +223,10 @@ pub fn create_plugin_from_config(plugins_dir: &PathBuf, config: &PluginConfig) -
 }
 
 fn blank_init_py(name: &str) -> String {
-    format!(r#"# ================================================================
+    let class = templates::ident_name(name);
+    let name: String = name.chars().filter(|c| !matches!(c, '"' | '\\' | '\n' | '\r')).collect();
+    format!(r#"# -*- coding: utf-8 -*-
+# ================================================================
 # {} — Plugin Plex (Framework 2)
 # Généré par PlexMetaForge — Version 1.0.0
 # ================================================================
@@ -250,7 +258,7 @@ class {}(Agent.Movies):
         # TODO: implémenter la mise à jour des métadonnées
         metadata.title = media.name
 "#,
-        name, name, name, name
+        name, name, class, name
     )
 }
 
@@ -312,4 +320,47 @@ FICHIERS GÉNÉRÉS
                 "Aucune clé requise par défaut.",
         }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(name: &str, template: PluginTemplate) -> PluginConfig {
+        PluginConfig { name: name.into(), template, tmdb_api_key: Some("abc123".into()), lastfm_api_key: None }
+    }
+
+    #[test]
+    fn every_template_generates_a_valid_bundle_with_a_hostile_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        for (i, t) in [PluginTemplate::Blank, PluginTemplate::Cinema, PluginTemplate::Series,
+                       PluginTemplate::Musique, PluginTemplate::Anime, PluginTemplate::Universal].into_iter().enumerate() {
+            let name = format!("Mon Agent é \"{}\" & co", i);
+            let bundle = create_plugin_from_config(&dir, &cfg(&name, t)).unwrap();
+            let b = std::path::Path::new(&bundle).join("Contents");
+            // DefaultPrefs.json : un tableau, comme l'attend Plex
+            let prefs: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(b.join("DefaultPrefs.json")).unwrap()).unwrap();
+            assert!(prefs.is_array(), "DefaultPrefs.json doit etre un tableau");
+            let code = std::fs::read_to_string(b.join("Code").join("__init__.py")).unwrap();
+            assert!(code.starts_with("# -*- coding: utf-8 -*-"), "declaration d'encodage Python 2 manquante");
+            // aucune classe au nom invalide (espaces, accents, guillemets)
+            for l in code.lines().filter(|l| l.starts_with("class ")) {
+                let ident = l["class ".len()..].split('(').next().unwrap();
+                assert!(ident.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "classe invalide: {l}");
+            }
+            // le nom affiche ne casse pas les chaines Python
+            assert!(!code.contains("\"Mon Agent é \"") , "guillemet injecte");
+            let plist = std::fs::read_to_string(b.join("Info.plist")).unwrap();
+            assert!(plist.contains("&amp;") && !plist.contains("& co"), "plist non echappe");
+        }
+    }
+
+    #[test]
+    fn universal_prefs_carry_the_tmdb_key_and_nothing_else_unsafe() {
+        let p = templates::default_prefs_json(Some("ab\"c-1_2"), None);
+        let v: serde_json::Value = serde_json::from_str(&p).unwrap();
+        assert_eq!(v[0]["id"], "tmdb_api_key");
+        assert_eq!(v[0]["default"], "abc-1_2");
+    }
 }

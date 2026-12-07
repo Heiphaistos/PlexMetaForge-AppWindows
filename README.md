@@ -2,7 +2,7 @@
 
 **Gestionnaire de plugins et injecteur de métadonnées pour Plex Media Server — Windows 10/11**
 
-![Version](https://img.shields.io/badge/version-1.0.0-orange)
+![Version](https://img.shields.io/badge/version-1.9.0-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-purple)

@@ -67,5 +67,10 @@ jobs:
         run: |
           dir=src-tauri/target/release/bundle/nsis
           files=$(ls $dir/*-setup.exe $dir/*-setup.exe.sig $dir/latest.json 2>/dev/null || true)
+          # Version portable (sans installation) + plugin Plex universel autonome
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cp src-tauri/target/release/plexmetaforge.exe "PlexMetaForge_${ver}_x64-portable.exe"
+          node scripts/build-universal-bundle.mjs
+          files="$files PlexMetaForge_${ver}_x64-portable.exe dist/PlexMetaForgeUniversel.bundle.zip"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Voir CHANGELOG.md"
           gh release upload "$GITHUB_REF_NAME" $files --clobber

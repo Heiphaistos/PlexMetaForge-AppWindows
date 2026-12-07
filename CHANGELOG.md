@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 1.9.0
+
+- Nouvel agent Plex « Universel » (modèle Universel et bundle autonome `PlexMetaForgeUniversel.bundle.zip`) : films, séries, dessins animés, animes et musique. Sources TMDB, AniList, TVMaze, iTunes, MusicBrainz, Cover Art Archive, Deezer et Wikipedia ; fonctionne sans clé TMDB, avec saisons et épisodes, scores de correspondance par titre et année.
+- Correction : `DefaultPrefs.json` généré est maintenant un tableau, comme Plex l'attend (l'ancien objet `{"prefs": [...]}` n'était pas lu).
+- Correction : un nom de plugin avec espaces, accents ou guillemets ne produit plus de classe Python invalide ni de chaîne cassée ; `Info.plist` est échappé ; déclaration d'encodage UTF-8 ajoutée (Python 2).
+- Correction : les clés API injectées dans les anciens modèles sont filtrées (caractères sûrs uniquement).
+- Version portable `.exe` de nouveau publiée avec chaque release.
+
 ## 1.8.0
 
 - Mises à jour post-quantiques : le manifeste `latest.json` porte une signature ML-DSA-65 en plus de la signature minisign ; l'appli refuse une mise à jour sans les deux. Les anciennes versions continuent de se mettre à jour.
