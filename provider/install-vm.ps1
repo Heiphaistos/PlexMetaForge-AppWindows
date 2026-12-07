@@ -11,8 +11,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Tag = 'v1.9.1'
-$Sha = '07a8be7944ed52e78e315d3825f108a5fcb03cbec9f41ac823b40b3c07f48635'
+$Tag = 'v1.9.2'
+$Sha = '4604f8874e7b0a5f7950cec7e3c62601b945a1622e74cb3c6c809dc9e2a5c326'
 $Url = "https://raw.githubusercontent.com/Heiphaistos/PlexMetaForge-AppWindows/$Tag/provider/plexmetaforge-provider.mjs"
 
 if (-not $SansTache) {

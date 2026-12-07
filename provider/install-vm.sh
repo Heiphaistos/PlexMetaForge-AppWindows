@@ -5,8 +5,8 @@
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Lance ce script en root (sudo bash install-vm.sh)."; exit 1; }
 
-TAG="v1.9.1"
-SHA256="07a8be7944ed52e78e315d3825f108a5fcb03cbec9f41ac823b40b3c07f48635"
+TAG="v1.9.2"
+SHA256="4604f8874e7b0a5f7950cec7e3c62601b945a1622e74cb3c6c809dc9e2a5c326"
 URL="https://raw.githubusercontent.com/Heiphaistos/PlexMetaForge-AppWindows/$TAG/provider/plexmetaforge-provider.mjs"
 DIR=/opt/plexmetaforge-provider
 HOST_BIND="${HOST_BIND:-127.0.0.1}"   # 0.0.0.0 si Plex est dans un conteneur Docker de cette machine
