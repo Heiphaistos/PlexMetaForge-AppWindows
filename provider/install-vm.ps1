@@ -3,6 +3,8 @@
 # Rien ne tourne sur ton PC : une tache planifiee de CETTE machine demarre le service au boot, en local (127.0.0.1).
 param(
   [string]$TmdbKey = '',
+  [string]$OmdbKey = '',              # facultatif : notes IMDb et Rotten Tomatoes (omdbapi.com)
+  [string]$FanartKey = '',            # facultatif : posters, fonds et logos supplementaires (fanart.tv)
   [string]$Dossier = 'C:\PlexMetaForge-Provider',
   [string]$HostBind = '127.0.0.1',   # 0.0.0.0 si Plex est dans un conteneur/VM separee de celle-ci
   [switch]$SansTache                 # test : installe les fichiers sans creer la tache
@@ -19,6 +21,8 @@ if (-not $SansTache) {
 }
 if (-not $TmdbKey -and -not $SansTache) { $TmdbKey = Read-Host 'Cle TMDB (gratuite ; Entree pour continuer sans)' }
 $TmdbKey = ($TmdbKey -replace '[^A-Za-z0-9]', '')
+$OmdbKey = ($OmdbKey -replace '[^A-Za-z0-9]', '')
+$FanartKey = ($FanartKey -replace '[^A-Za-z0-9]', '')
 
 New-Item -ItemType Directory -Force $Dossier | Out-Null
 $tmp = Join-Path $Dossier 'tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -54,6 +58,8 @@ $lanceur = Join-Path $Dossier 'lancer.cmd'
 @echo off
 cd /d "$Dossier"
 set TMDB_API_KEY=$TmdbKey
+set OMDB_API_KEY=$OmdbKey
+set FANART_API_KEY=$FanartKey
 set HOST=$HostBind
 set PORT=8787
 set LANGUE=fr-FR

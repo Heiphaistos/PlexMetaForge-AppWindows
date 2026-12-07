@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 1.9.2
+
+- PlexMetaForge Provider 1.1.0 : plusieurs fournisseurs par catégorie. Films : TMDB, AniList, Kitsu, MyAnimeList, iTunes. Séries, dessins animés et animes : TMDB, TVMaze, AniList, Kitsu, MyAnimeList. En option : notes IMDb et Rotten Tomatoes (OMDb) et images supplémentaires (Fanart.tv). Les sources secondaires n'interviennent que si TMDB n'est pas sûr, 7 s maximum chacune. 13 tests.
+- Les installeurs Windows et Linux du fournisseur acceptent les clés OMDb et Fanart.tv (facultatives).
+- Limite de Plex : un fournisseur personnalisé ne peut servir ni la musique ni les livres pour l'instant.
+
 ## 1.9.1
 
 - Nouveau : **PlexMetaForge Provider** (`PlexMetaForge-Provider.zip`), fournisseur de métadonnées personnalisé pour Plex 1.43+ (films, séries, saisons, épisodes, dessins animés, animes ; TMDB, TVMaze, AniList). Il fonctionne avec les scanners normaux de Plex, contrairement aux anciens agents `.bundle`, que Plex déclare obsolètes et refuse avec le scanner « Plex Movie ». Réseau privé uniquement, 8 tests.

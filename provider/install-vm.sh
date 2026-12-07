@@ -38,6 +38,8 @@ mv "$DIR/plexmetaforge-provider.mjs.tmp" "$DIR/plexmetaforge-provider.mjs"
 KEY="${TMDB_API_KEY:-}"
 if [ -z "$KEY" ] && [ -t 0 ]; then read -rsp "Cle TMDB (gratuite ; Entree pour continuer sans) : " KEY; echo; fi
 KEY="$(printf '%s' "$KEY" | tr -cd 'A-Za-z0-9')"
+OMDB="$(printf '%s' "${OMDB_API_KEY:-}" | tr -cd 'A-Za-z0-9')"      # facultatif : notes IMDb / Rotten Tomatoes
+FANART="$(printf '%s' "${FANART_API_KEY:-}" | tr -cd 'A-Za-z0-9')"  # facultatif : images fanart.tv
 umask 077
 printf 'TMDB_API_KEY=%s\nHOST=%s\nPORT=8787\nLANGUE=fr-FR\n' "$KEY" "$HOST_BIND" > /etc/plexmetaforge-provider.env
 chmod 600 /etc/plexmetaforge-provider.env

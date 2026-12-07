@@ -19,15 +19,22 @@ import http from 'node:http';
 import { URL } from 'node:url';
 
 export const IDENTIFIER = 'tv.plex.agents.custom.plexmetaforge';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const TMDB = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const TVMAZE = 'https://api.tvmaze.com';
 const ANILIST = 'https://graphql.anilist.co';
+const KITSU = 'https://kitsu.io/api/edge';
+const JIKAN = 'https://api.jikan.moe/v4';
+const ITUNES = 'https://itunes.apple.com';
+const OMDB = 'https://www.omdbapi.com/';
+const FANART = 'https://webservice.fanart.tv/v3';
 const T = { movie: 1, show: 2, season: 3, episode: 4 };
 
 const cfg = () => ({
   key: (process.env.TMDB_API_KEY || '').trim(),
+  omdb: (process.env.OMDB_API_KEY || '').trim(),
+  fanart: (process.env.FANART_API_KEY || '').trim(),
   lang: (process.env.LANGUE || 'fr-FR').trim(),
   allowPublic: process.env.ALLOW_PUBLIC === '1',
 });
@@ -69,14 +76,15 @@ export function score(want, wantYear, names, year, rank) {
 
 const cache = new Map();
 export const net = { fetch: (...a) => fetch(...a) }; // remplaçable dans les tests
-async function getJson(url, { method = 'GET', body, ttl = 3600_000, headers = {} } = {}) {
+// tries / timeout : les sources secondaires (Kitsu, Jikan, iTunes...) ne doivent jamais bloquer une correspondance Plex plus de quelques secondes.
+async function getJson(url, { method = 'GET', body, ttl = 3600_000, headers = {}, tries = 3, timeout = 15_000 } = {}) {
   const k = method + url + (body ?? '');
   const hit = cache.get(k);
   if (hit && hit.exp > Date.now()) return hit.v;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= tries; attempt++) {
     try {
       const r = await net.fetch(url, {
-        method, body, signal: AbortSignal.timeout(15_000),
+        method, body, signal: AbortSignal.timeout(timeout),
         headers: { 'User-Agent': 'PlexMetaForge-Provider/' + VERSION, Accept: 'application/json', ...headers },
       });
       if (r.status === 404) return null;
@@ -87,7 +95,7 @@ async function getJson(url, { method = 'GET', body, ttl = 3600_000, headers = {}
       cache.set(k, { v, exp: Date.now() + ttl });
       return v;
     } catch (e) {
-      if (attempt === 3) { log('échec', url.replace(/api_key=[^&]+/, 'api_key=***'), e.message); return null; }
+      if (attempt === tries) { log('échec', url.replace(/api_key=[^&]+/, 'api_key=***'), e.message); return null; }
       await new Promise((r) => setTimeout(r, 700 * attempt));
     }
   }
@@ -108,9 +116,10 @@ const tags = (arr, f = (x) => x.name) => (arr || []).map((x) => ({ tag: f(x) }))
 const posterUrl = (p, size = 'w500') => (p ? IMG + size + p : undefined);
 
 // ratingKey : tm-<id> (film TMDB) · tv-<id>[-<saison>[-<épisode>]] (série TMDB) · tvm-… (TVMaze) · ani-… (AniList)
+//             kit-… (Kitsu) · mal-… (MyAnimeList via Jikan) · itm-… (film iTunes)
 const key = {
   parse(rk) {
-    const m = String(rk || '').match(/^(tm|tv|tvm|ani)-(\d+)(?:-(\d+))?(?:-(\d+))?$/);
+    const m = String(rk || '').match(/^(tm|tv|tvm|ani|kit|mal|itm)-(\d+)(?:-(\d+))?(?:-(\d+))?$/);
     return m ? { src: m[1], id: m[2], season: m[3] !== undefined ? Number(m[3]) : undefined, episode: m[4] !== undefined ? Number(m[4]) : undefined } : null;
   },
 };
@@ -252,7 +261,7 @@ async function tvmShow(id, withChildren) {
 
 const ANI_Q = 'query($search:String,$id:Int){Page(perPage:8){media(search:$search,id:$id,type:ANIME,sort:SEARCH_MATCH){id format title{romaji english native} synonyms startDate{year month day} episodes duration averageScore genres description(asHtml:false) coverImage{extraLarge} bannerImage studios(isMain:true){nodes{name}}}}}';
 async function aniQuery(vars) {
-  const r = await getJson(ANILIST, { method: 'POST', body: JSON.stringify({ query: ANI_Q, variables: vars }), headers: { 'Content-Type': 'application/json' } });
+  const r = await getJson(ANILIST, { method: 'POST', body: JSON.stringify({ query: ANI_Q, variables: vars }), headers: { 'Content-Type': 'application/json' }, tries: 2, timeout: 8000 });
   return r?.data?.Page?.media || [];
 }
 const aniTitle = (t) => t.english || t.romaji || t.native;
@@ -271,35 +280,135 @@ function aniMeta(m) {
   };
 }
 
+
+// ------------------------------------------------------------------ Kitsu, Jikan (MyAnimeList), iTunes : sources libres
+
+const KITSU_H = { Accept: 'application/vnd.api+json' };
+async function kitsuSearch(title) {
+  return ((await getJson(`${KITSU}/anime?filter[text]=${encodeURIComponent(title)}&page[limit]=6`, { headers: KITSU_H, tries: 1, timeout: 7000 }))?.data) || [];
+}
+function kitMeta(d) {
+  const a = d.attributes || {};
+  const movie = a.subtype === 'movie';
+  const rk = `kit-${d.id}`;
+  const title = a.titles?.en || a.canonicalTitle || a.titles?.en_jp;
+  const date = dateOf(a.startDate);
+  return {
+    ...base(movie ? 'movie' : 'show', rk), title, originalTitle: a.titles?.ja_jp || a.titles?.en_jp, originallyAvailableAt: date, year: yearOf(date),
+    summary: clean(a.synopsis), duration: a.episodeLength && movie ? a.episodeLength * 60000 : undefined, contentRating: a.ageRatingGuide ? undefined : a.ageRating || undefined,
+    thumb: a.posterImage?.original, art: a.coverImage?.original,
+    Image: [a.posterImage?.original && { type: 'coverPoster', url: a.posterImage.original, alt: title }, a.coverImage?.original && { type: 'background', url: a.coverImage.original, alt: title }].filter(Boolean),
+    Rating: a.averageRating ? [{ image: 'kitsu://image.rating', type: 'audience', value: Number(a.averageRating) / 10 }] : undefined,
+  };
+}
+async function jikanSearch(title) {
+  return ((await getJson(`${JIKAN}/anime?q=${encodeURIComponent(title)}&limit=6&sfw=false`, { tries: 1, timeout: 7000 }))?.data) || [];
+}
+function malMeta(d) {
+  const movie = d.type === 'Movie';
+  const rk = `mal-${d.mal_id}`;
+  const date = dateOf(d.aired?.from);
+  const title = d.title_english || d.title;
+  const img = d.images?.jpg?.large_image_url;
+  return {
+    ...base(movie ? 'movie' : 'show', rk), title, originalTitle: d.title_japanese || d.title, originallyAvailableAt: date, year: d.year || yearOf(date),
+    summary: clean(d.synopsis), studio: d.studios?.[0]?.name, contentRating: d.rating || undefined, thumb: img,
+    Image: img ? [{ type: 'coverPoster', url: img, alt: title }] : [],
+    Genre: tags([...(d.genres || []), ...(d.themes || [])]),
+    Rating: d.score ? [{ image: 'myanimelist://image.rating', type: 'audience', value: d.score }] : undefined,
+  };
+}
+async function itunesMovies(title) {
+  return ((await getJson(`${ITUNES}/search?term=${encodeURIComponent(title)}&media=movie&entity=movie&limit=5&country=fr`, { tries: 1, timeout: 7000 }))?.results) || [];
+}
+function itmMeta(r) {
+  const rk = `itm-${r.trackId}`;
+  const art = r.artworkUrl100;
+  const date = dateOf(r.releaseDate);
+  return {
+    ...base('movie', rk), title: r.trackName, originallyAvailableAt: date, year: yearOf(date),
+    summary: r.longDescription || r.shortDescription || undefined, duration: r.trackTimeMillis || undefined, contentRating: r.contentAdvisoryRating || undefined,
+    studio: undefined, thumb: art && art.replace('100x100bb', '600x900bb'),
+    Image: art ? [{ type: 'coverPoster', url: art.replace('100x100bb', '600x900bb'), alt: r.trackName }] : [],
+    Genre: r.primaryGenreName ? [{ tag: r.primaryGenreName }] : [], Director: r.artistName ? [{ tag: r.artistName }] : [],
+  };
+}
+
+// ------------------------------------------------------------------ enrichissement facultatif : OMDb (notes IMDb / Rotten Tomatoes), Fanart.tv (images)
+
+async function enrich(meta) {
+  if (!meta || (meta.type !== 'movie' && meta.type !== 'show')) return meta;
+  const ids = Object.fromEntries((meta.Guid || []).map((g) => { const [k, v] = g.id.split('://'); return [k, v]; }));
+  const { omdb, fanart } = cfg();
+  const jobs = [];
+  if (omdb && ids.imdb) jobs.push((async () => {
+    const o = await getJson(`${OMDB}?i=${encodeURIComponent(ids.imdb)}&apikey=${omdb}`, { ttl: 86400_000 });
+    if (!o || o.Response === 'False') return;
+    const rt = o.Ratings?.find((r) => r.Source === 'Rotten Tomatoes')?.Value;
+    meta.Rating = [...(meta.Rating || []),
+      o.imdbRating && o.imdbRating !== 'N/A' && { image: 'imdb://image.rating', type: 'audience', value: Number(o.imdbRating) },
+      rt && { image: 'rottentomatoes://image.rating.ripe', type: 'critic', value: parseInt(rt, 10) / 10 }].filter(Boolean);
+    if (!meta.contentRating && o.Rated && !['N/A', 'Not Rated', 'Unrated'].includes(o.Rated)) meta.contentRating = o.Rated;
+  })());
+  const fid = meta.type === 'movie' ? ids.tmdb : ids.tvdb;
+  if (fanart && fid) jobs.push((async () => {
+    const f = await getJson(`${FANART}/${meta.type === 'movie' ? 'movies' : 'tv'}/${fid}?api_key=${fanart}`, { ttl: 86400_000 });
+    if (!f) return;
+    const pick = (arr, type, n) => (arr || []).filter((x) => !x.lang || ['fr', 'en', '00'].includes(x.lang)).sort((a, b) => Number(b.likes) - Number(a.likes)).slice(0, n).map((x) => ({ type, url: x.url, alt: meta.title }));
+    const extra = meta.type === 'movie'
+      ? [...pick(f.movieposter, 'coverPoster', 3), ...pick(f.moviebackground, 'background', 3), ...pick(f.hdmovielogo, 'clearLogo', 1)]
+      : [...pick(f.tvposter, 'coverPoster', 3), ...pick(f.showbackground, 'background', 3), ...pick(f.hdtvlogo, 'clearLogo', 1)];
+    const have = new Set((meta.Image || []).map((i) => i.url));
+    meta.Image = [...(meta.Image || []), ...extra.filter((i) => !have.has(i.url))];
+  })());
+  await Promise.all(jobs);
+  return meta;
+}
+
 // ------------------------------------------------------------------ correspondance (POST /library/metadata/matches)
 
 // Fiche minimale tirée d'une ligne de recherche : pas d'appel de détail pendant la correspondance (Plex en enchaîne des milliers).
 const searchRow = (type, rk, title, date, poster, summary) => ({ ...base(type, rk), title, originallyAvailableAt: dateOf(date), year: yearOf(date), thumb: posterUrl(poster), summary: summary || undefined });
 const minimal = (m) => ({ ratingKey: m.ratingKey, key: m.key, guid: m.guid, type: m.type, title: m.title, year: m.year, originallyAvailableAt: m.originallyAvailableAt, thumb: m.thumb, summary: m.summary });
 
-async function findMovies(title, year, lang) {
+const SEUIL = 88; // en dessous, on interroge aussi les sources secondaires et on garde le meilleur candidat
+
+async function secondaryAnime(title, year, kind) {
+  const movie = kind === 'movie';
+  const [ani, kit, mal] = await Promise.all([aniQuery({ search: title }), kitsuSearch(title), jikanSearch(title)]);
   const out = [];
+  ani.filter((m) => (m.format === 'MOVIE') === movie).forEach((m, i) => out.push({ score: Math.min(score(title, year, [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms || [])], m.startDate?.year, i), 94), rk: `ani-${m.id}`, build: async () => aniMeta(m) }));
+  kit.filter((d) => (d.attributes?.subtype === 'movie') === movie).forEach((d, i) => out.push({ score: Math.min(score(title, year, [d.attributes.canonicalTitle, d.attributes.titles?.en, d.attributes.titles?.en_jp, d.attributes.titles?.ja_jp, ...(d.attributes.abbreviatedTitles || [])], yearOf(d.attributes.startDate), i), 93), rk: `kit-${d.id}`, build: async () => kitMeta(d) }));
+  mal.filter((d) => (d.type === 'Movie') === movie).forEach((d, i) => out.push({ score: Math.min(score(title, year, [d.title, d.title_english, d.title_japanese, ...(d.titles || []).map((t) => t.title)], d.year || yearOf(d.aired?.from), i), 92), rk: `mal-${d.mal_id}`, build: async () => malMeta(d) }));
+  return out;
+}
+
+const bestScore = (l) => l.reduce((m, x) => Math.max(m, x.score), 0);
+
+async function findMovies(title, year, lang) {
+  let out = [];
   const q = encodeURIComponent(title);
   const rows = (await tmdb(`/search/movie?query=${q}${year ? `&year=${year}` : ''}`, lang))?.results || (year ? (await tmdb(`/search/movie?query=${q}`, lang))?.results : null) || [];
   for (const [i, r] of rows.slice(0, 6).entries()) {
     out.push({ score: score(title, year, [r.title, r.original_title], yearOf(r.release_date), i), rk: `tm-${r.id}`, build: async () => searchRow('movie', `tm-${r.id}`, r.title, r.release_date, r.poster_path, r.overview) });
   }
-  if (!out.length) for (const [i, m] of (await aniQuery({ search: title })).filter((x) => x.format === 'MOVIE').entries()) {
-    out.push({ score: Math.min(score(title, year, [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms || [])], m.startDate?.year, i), 94), rk: `ani-${m.id}`, build: async () => aniMeta(m) });
+  if (bestScore(out) < SEUIL) {
+    const [anime, it] = await Promise.all([secondaryAnime(title, year, 'movie'), itunesMovies(title)]);
+    out = out.concat(anime);
+    it.forEach((r, i) => out.push({ score: Math.min(score(title, year, [r.trackName], yearOf(r.releaseDate), i), 90), rk: `itm-${r.trackId}`, build: async () => itmMeta(r) }));
   }
   return out;
 }
 
 async function findShows(title, year, lang) {
-  const out = [];
+  let out = [];
   const q = encodeURIComponent(title);
   const rows = (await tmdb(`/search/tv?query=${q}${year ? `&first_air_date_year=${year}` : ''}`, lang))?.results || (year ? (await tmdb(`/search/tv?query=${q}`, lang))?.results : null) || [];
   for (const [i, r] of rows.slice(0, 6).entries()) out.push({ score: score(title, year, [r.name, r.original_name], yearOf(r.first_air_date), i), rk: `tv-${r.id}`, build: async () => searchRow('show', `tv-${r.id}`, r.name, r.first_air_date, r.poster_path, r.overview) });
-  if (!out.length) for (const [i, r] of ((await getJson(`${TVMAZE}/search/shows?q=${q}`)) || []).slice(0, 6).entries()) {
-    out.push({ score: Math.min(score(title, year, [r.show.name], yearOf(r.show.premiered), i), 92), rk: `tvm-${r.show.id}`, build: async () => (await tvmShow(r.show.id, false))?.show });
-  }
-  if (!out.length) for (const [i, m] of (await aniQuery({ search: title })).filter((x) => x.format !== 'MOVIE').entries()) {
-    out.push({ score: Math.min(score(title, year, [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms || [])], m.startDate?.year, i), 94), rk: `ani-${m.id}`, build: async () => aniMeta(m) });
+  if (bestScore(out) < SEUIL) {
+    const [tvm, anime] = await Promise.all([getJson(`${TVMAZE}/search/shows?q=${q}`, { tries: 2, timeout: 8000 }), secondaryAnime(title, year, 'show')]);
+    (tvm || []).slice(0, 6).forEach((r, i) => out.push({ score: Math.min(score(title, year, [r.show.name], yearOf(r.show.premiered), i), 92), rk: `tvm-${r.show.id}`, build: async () => (await tvmShow(r.show.id, false))?.show }));
+    out = out.concat(anime);
   }
   return out;
 }
@@ -337,6 +446,10 @@ export async function match(req, lang) {
 // ------------------------------------------------------------------ lecture d'une fiche
 
 export async function metadata(rk, lang, withChildren) {
+  return enrich(await metadataBase(rk, lang, withChildren));
+}
+
+async function metadataBase(rk, lang, withChildren) {
   const k = key.parse(rk);
   if (!k) return null;
   if (k.src === 'tm') return k.season === undefined ? tmdbMovie(k.id, lang) : null;
@@ -359,6 +472,18 @@ export async function metadata(rk, lang, withChildren) {
   if (k.src === 'ani') {
     const m = (await aniQuery({ id: Number(k.id) }))[0];
     return m ? aniMeta(m) : null;
+  }
+  if (k.src === 'kit') {
+    const d = (await getJson(`${KITSU}/anime/${k.id}`, { headers: KITSU_H }))?.data;
+    return d ? kitMeta(d) : null;
+  }
+  if (k.src === 'mal') {
+    const d = (await getJson(`${JIKAN}/anime/${k.id}/full`))?.data;
+    return d ? malMeta(d) : null;
+  }
+  if (k.src === 'itm') {
+    const r = ((await getJson(`${ITUNES}/lookup?id=${k.id}&country=fr`))?.results || [])[0];
+    return r ? itmMeta(r) : null;
   }
   return null;
 }
@@ -391,7 +516,7 @@ async function children(rk, lang) {
     const season = r.seasons.find((s) => s.index === k.season);
     return season ? r.episodes.filter((e) => e.season === k.season).map((e) => tvmEpisode(r.show, season, e, k)) : null;
   }
-  return k.src === 'ani' ? [] : null;
+  return ['ani', 'kit', 'mal'].includes(k.src) ? [] : null;
 }
 
 async function grandchildren(rk, lang) {

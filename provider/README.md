@@ -15,7 +15,22 @@ Il faut Node 18 ou plus (ou Docker), sur une machine que ton serveur Plex peut j
 Windows : double-clic sur `lancer.bat` (il demande la clé la première fois). Docker : `docker build -t plexmetaforge-provider .` puis
 `docker run -d --restart unless-stopped -p 8787:8787 -e TMDB_API_KEY=ta_cle plexmetaforge-provider`.
 
-Sans clé TMDB : séries via TVMaze et animes via AniList seulement, films d'animation seulement.
+## Sources (plusieurs par catégorie, la meilleure correspondance gagne)
+
+| Catégorie | Sources interrogées |
+|---|---|
+| Films | TMDB, puis (si le titre n'est pas trouvé sûrement) AniList, Kitsu, MyAnimeList, iTunes |
+| Séries et dessins animés | TMDB, puis TVMaze, AniList, Kitsu, MyAnimeList |
+| Animes (séries et films) | TMDB, AniList, Kitsu, MyAnimeList |
+| Notes (facultatif) | OMDb : IMDb et Rotten Tomatoes (`OMDB_API_KEY`) |
+| Images en plus (facultatif) | Fanart.tv : affiches, fonds, logos (`FANART_API_KEY`) |
+
+Les sources secondaires ne sont interrogées que si TMDB ne donne pas un résultat sûr, avec 7 secondes maximum chacune, pour ne jamais ralentir un scan.
+Sans clé TMDB : séries (TVMaze) et animes seulement.
+
+## Ce que Plex ne permet pas encore
+
+Plex n'accepte pour l'instant, pour un fournisseur personnalisé, que les bibliothèques **films** et **séries**. La **musique** et les **livres / livres audio** n'existent pas dans cette interface : aucun fournisseur ne peut les alimenter pour le moment. Pour la musique, le bundle universel (agent hérité) reste la seule option.
 
 ## Brancher sur Plex
 
@@ -30,7 +45,7 @@ La clé TMDB reste dans l'environnement du service, jamais dans une réponse. Le
 
 ## Réglages
 
-`TMDB_API_KEY` · `PORT` (8787) · `HOST` (0.0.0.0) · `LANGUE` (fr-FR) · `ALLOW_PUBLIC=1` (déconseillé).
+`TMDB_API_KEY` · `OMDB_API_KEY` · `FANART_API_KEY` · `PORT` (8787) · `HOST` (0.0.0.0) · `LANGUE` (fr-FR) · `ALLOW_PUBLIC=1` (déconseillé).
 
 ## Tests
 
