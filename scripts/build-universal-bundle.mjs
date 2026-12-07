@@ -51,6 +51,10 @@ fs.writeFileSync(path.join(out, 'Contents', 'Resources', 'README.txt'), `${NAME}
 
 Agent Plex unique : films, séries, dessins animés, animes, musique.
 
+ATTENTION : les agents « .bundle » sont obsolètes chez Plex et ne se combinent pas avec le scanner « Plex Movie ».
+Pour les films et séries, préfère PlexMetaForge-Provider.zip (Plex 1.43+). Ce bundle reste utile pour la musique et les anciens serveurs
+(bibliothèque en agents hérités : activer « Afficher les agents hérités » dans les réglages du serveur).
+
 Installation
 1. Copier le dossier PlexMetaForgeUniversel.bundle dans
    %LOCALAPPDATA%\Plex Media Server\Plug-ins\

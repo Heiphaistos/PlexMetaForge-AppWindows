@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 1.9.1
+
+- Nouveau : **PlexMetaForge Provider** (`PlexMetaForge-Provider.zip`), fournisseur de métadonnées personnalisé pour Plex 1.43+ (films, séries, saisons, épisodes, dessins animés, animes ; TMDB, TVMaze, AniList). Il fonctionne avec les scanners normaux de Plex, contrairement aux anciens agents `.bundle`, que Plex déclare obsolètes et refuse avec le scanner « Plex Movie ». Réseau privé uniquement, 8 tests.
+- Correction : le catalogue renvoyait une erreur 404 à l'installation. 44 des 53 dépôts listés n'existaient plus ; il ne garde que les 9 plugins qui s'installent vraiment (test réseau `cargo test -- --ignored` ajouté), le dépôt Audnexus a changé de propriétaire.
+
 ## 1.9.0
 
 - Nouvel agent Plex « Universel » (modèle Universel et bundle autonome `PlexMetaForgeUniversel.bundle.zip`) : films, séries, dessins animés, animes et musique. Sources TMDB, AniList, TVMaze, iTunes, MusicBrainz, Cover Art Archive, Deezer et Wikipedia ; fonctionne sans clé TMDB, avec saisons et épisodes, scores de correspondance par titre et année.
