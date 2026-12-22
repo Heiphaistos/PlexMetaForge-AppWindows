@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 1.13.0
+
+- Affiches : les redirections (CDN, http vers https) sont de nouveau suivies, 3 au plus, chaque adresse étant revérifiée.
+
 ## 1.9.2
 
 - PlexMetaForge Provider 1.1.0 : plusieurs fournisseurs par catégorie. Films : TMDB, AniList, Kitsu, MyAnimeList, iTunes. Séries, dessins animés et animes : TMDB, TVMaze, AniList, Kitsu, MyAnimeList. En option : notes IMDb et Rotten Tomatoes (OMDb) et images supplémentaires (Fanart.tv). Les sources secondaires n'interviennent que si TMDB n'est pas sûr, 7 s maximum chacune. 13 tests.

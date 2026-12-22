@@ -133,14 +133,33 @@ async fn validate_image_url(url: &str) -> Result<(String, Vec<std::net::SocketAd
     Ok((host, addrs))
 }
 
-async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
+/// Une requête vers une URL validée, adresse épinglée, sans suivi automatique des redirections.
+async fn get_image_once(url: &str) -> Result<reqwest::Response> {
     let (host, addrs) = validate_image_url(url).await?;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .resolve_to_addrs(&host, &addrs) // toutes les adresses vérifiées (repli IPv4 si IPv6 injoignable)
         .timeout(std::time::Duration::from_secs(30))
         .build().map_err(PlexMetaForgeError::Http)?;
-    let resp = client.get(url).send().await.map_err(PlexMetaForgeError::Http)?;
+    client.get(url).send().await.map_err(PlexMetaForgeError::Http)
+}
+
+/// Cible d'une redirection 30x, résolue par rapport à l'URL courante (None : pas une redirection exploitable).
+fn redirect_target(current: &str, status: u16, location: Option<&str>) -> Option<String> {
+    if !matches!(status, 301 | 302 | 303 | 307 | 308) { return None; }
+    reqwest::Url::parse(current).ok()?.join(location?).ok().map(|u| u.to_string())
+}
+
+async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
+    // Redirections suivies à la main (CDN, http vers https) : 3 au plus, chaque saut repasse par validate_image_url.
+    let mut current = url.to_string();
+    let mut resp = get_image_once(&current).await?;
+    for _ in 0..3 {
+        let location = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok());
+        let Some(next) = redirect_target(&current, resp.status().as_u16(), location) else { break };
+        current = next;
+        resp = get_image_once(&current).await?;
+    }
     if !resp.status().is_success() {
         return Err(PlexMetaForgeError::PlexApi(format!(
             "HTTP {} — {}",
@@ -163,6 +182,14 @@ async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirect_target_resolves_relative_and_ignores_non_redirects() {
+        assert_eq!(redirect_target("https://a.example/x/y.jpg", 302, Some("/z.jpg")).as_deref(), Some("https://a.example/z.jpg"));
+        assert_eq!(redirect_target("https://a.example/x.jpg", 301, Some("https://cdn.example/x.jpg")).as_deref(), Some("https://cdn.example/x.jpg"));
+        assert_eq!(redirect_target("https://a.example/x.jpg", 200, Some("/z.jpg")), None);
+        assert_eq!(redirect_target("https://a.example/x.jpg", 302, None), None);
+    }
     use rusqlite::Connection;
 
     fn make_fixture_db(dir: &PathBuf) -> PathBuf {
