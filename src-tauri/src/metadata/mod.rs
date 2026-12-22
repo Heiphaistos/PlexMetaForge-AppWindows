@@ -122,7 +122,7 @@ fn ip_interne(ip: std::net::IpAddr) -> bool {
 
 /// Valide qu'une URL est HTTPS vers un hôte public et renvoie l'adresse résolue à utiliser (anti-SSRF : la
 /// résolution est vérifiée puis épinglée dans le client, pas de second lookup ; aucune redirection suivie).
-async fn validate_image_url(url: &str) -> Result<(String, std::net::SocketAddr)> {
+async fn validate_image_url(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)> {
     let refus = |m: &str| PlexMetaForgeError::PlexApi(format!("URL refusée ({m}) : {url}"));
     let u = reqwest::Url::parse(url).map_err(|_| refus("invalide"))?;
     if u.scheme() != "https" { return Err(refus("HTTPS requis")); }
@@ -130,14 +130,14 @@ async fn validate_image_url(url: &str) -> Result<(String, std::net::SocketAddr)>
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), u.port_or_known_default().unwrap_or(443)))
         .await.map_err(|_| refus("hôte introuvable"))?.collect();
     if addrs.is_empty() || addrs.iter().any(|a| ip_interne(a.ip())) { return Err(refus("cible interne interdite")); }
-    Ok((host, addrs[0]))
+    Ok((host, addrs))
 }
 
 async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
-    let (host, addr) = validate_image_url(url).await?;
+    let (host, addrs) = validate_image_url(url).await?;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .resolve(&host, addr)
+        .resolve_to_addrs(&host, &addrs) // toutes les adresses vérifiées (repli IPv4 si IPv6 injoignable)
         .timeout(std::time::Duration::from_secs(30))
         .build().map_err(PlexMetaForgeError::Http)?;
     let resp = client.get(url).send().await.map_err(PlexMetaForgeError::Http)?;
