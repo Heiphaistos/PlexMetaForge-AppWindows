@@ -110,41 +110,37 @@ fn try_sqlite_update(
     }
 }
 
-/// Valide qu'une URL est HTTPS vers un domaine public (bloque SSRF vers réseau interne).
-fn validate_image_url(url: &str) -> Result<()> {
-    // Exige HTTPS uniquement pour les images externes (poster/fanart depuis TMDB/TVDB/etc.)
-    if !url.starts_with("https://") {
-        return Err(PlexMetaForgeError::PlexApi(format!(
-            "URL invalide (HTTPS requis) : {}",
-            url
-        )));
+fn ip_interne(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified()
+            || a.is_broadcast() || a.is_multicast() || (a.octets()[0] == 100 && (a.octets()[1] & 0xC0) == 64),
+        std::net::IpAddr::V6(a) => a.is_loopback() || a.is_unspecified() || a.is_multicast()
+            || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80
+            || a.to_ipv4_mapped().is_some_and(|v4| ip_interne(std::net::IpAddr::V4(v4))),
     }
-    // Bloque les cibles SSRF connues : localhost, 127.x, 192.168.x, 10.x, 172.16-31.x, [::1]
-    let lower = url.to_lowercase();
-    let blocked = ["localhost", "127.", "192.168.", "10.", "[::1]", "0.0.0.0",
-                   "169.254.", "metadata.google", "169.254.169.254"];
-    for pattern in &blocked {
-        if lower.contains(pattern) {
-            return Err(PlexMetaForgeError::PlexApi(format!(
-                "URL refusée (cible interne interdite) : {}",
-                url
-            )));
-        }
-    }
-    // Vérifie les plages 172.16.0.0/12
-    for i in 16u8..=31 {
-        if lower.contains(&format!("172.{}.", i)) {
-            return Err(PlexMetaForgeError::PlexApi(
-                "URL refusée (réseau privé 172.16-31.x)".to_string()
-            ));
-        }
-    }
-    Ok(())
+}
+
+/// Valide qu'une URL est HTTPS vers un hôte public et renvoie l'adresse résolue à utiliser (anti-SSRF : la
+/// résolution est vérifiée puis épinglée dans le client, pas de second lookup ; aucune redirection suivie).
+async fn validate_image_url(url: &str) -> Result<(String, std::net::SocketAddr)> {
+    let refus = |m: &str| PlexMetaForgeError::PlexApi(format!("URL refusée ({m}) : {url}"));
+    let u = reqwest::Url::parse(url).map_err(|_| refus("invalide"))?;
+    if u.scheme() != "https" { return Err(refus("HTTPS requis")); }
+    let host = u.host_str().ok_or_else(|| refus("sans hôte"))?.trim_matches(['[', ']']).to_string();
+    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), u.port_or_known_default().unwrap_or(443)))
+        .await.map_err(|_| refus("hôte introuvable"))?.collect();
+    if addrs.is_empty() || addrs.iter().any(|a| ip_interne(a.ip())) { return Err(refus("cible interne interdite")); }
+    Ok((host, addrs[0]))
 }
 
 async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
-    validate_image_url(url)?;
-    let resp = reqwest::get(url).await.map_err(PlexMetaForgeError::Http)?;
+    let (host, addr) = validate_image_url(url).await?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve(&host, addr)
+        .timeout(std::time::Duration::from_secs(30))
+        .build().map_err(PlexMetaForgeError::Http)?;
+    let resp = client.get(url).send().await.map_err(PlexMetaForgeError::Http)?;
     if !resp.status().is_success() {
         return Err(PlexMetaForgeError::PlexApi(format!(
             "HTTP {} — {}",
@@ -152,9 +148,13 @@ async fn download_image(url: &str, dest: &PathBuf) -> Result<()> {
             url
         )));
     }
+    const MAX: u64 = 30 * 1024 * 1024;
+    if resp.content_length().is_some_and(|n| n > MAX) {
+        return Err(PlexMetaForgeError::PlexApi(format!("Image trop lourde (> 30 Mo) : {}", url)));
+    }
     let bytes = resp.bytes().await.map_err(PlexMetaForgeError::Http)?;
-    if bytes.is_empty() {
-        return Err(PlexMetaForgeError::PlexApi(format!("Image vide reçue depuis : {}", url)));
+    if bytes.is_empty() || bytes.len() as u64 > MAX {
+        return Err(PlexMetaForgeError::PlexApi(format!("Image vide ou trop lourde depuis : {}", url)));
     }
     std::fs::write(dest, bytes)?;
     Ok(())
@@ -236,5 +236,18 @@ mod tests {
         assert_eq!(rating, 7.5);
 
         std::fs::remove_dir_all(&base).ok();
+    }
+}
+
+#[cfg(test)]
+mod tests_ssrf {
+    #[test]
+    fn ip_interne_detecte_les_plages_privees() {
+        for ip in ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.20.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1"] {
+            assert!(super::ip_interne(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["8.8.8.8", "104.18.2.3", "2606:4700::1111"] {
+            assert!(!super::ip_interne(ip.parse().unwrap()), "{ip}");
+        }
     }
 }
