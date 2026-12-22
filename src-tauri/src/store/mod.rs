@@ -47,7 +47,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "320",
             github_url: "https://github.com/gboudreau/XBMCnfoMoviesImporter.bundle",
-            zip_url: "https://github.com/gboudreau/XBMCnfoMoviesImporter.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/gboudreau/XBMCnfoMoviesImporter.bundle/archive/d81d1f8768cf3874787016126f9d3fca70e87593.zip",
             bundle_name: "XBMCnfoMoviesImporter.bundle",
             verified: true,
         },
@@ -62,7 +62,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "280",
             github_url: "https://github.com/gboudreau/XBMCnfoTVImporter.bundle",
-            zip_url: "https://github.com/gboudreau/XBMCnfoTVImporter.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/gboudreau/XBMCnfoTVImporter.bundle/archive/534e7737886135b2d0b43d8ae9ee394f1a116051.zip",
             bundle_name: "XBMCnfoTVImporter.bundle",
             verified: true,
         },
@@ -77,7 +77,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "2.1k",
             github_url: "https://github.com/ZeroQI/Hama.bundle",
-            zip_url: "https://github.com/ZeroQI/Hama.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/ZeroQI/Hama.bundle/archive/8b73b8a18f73bf5b0f64b603eada3f8f8c015fb1.zip",
             bundle_name: "Hama.bundle",
             verified: true,
         },
@@ -92,7 +92,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "380",
             github_url: "https://github.com/laxamentumtech/Audnexus.bundle",
-            zip_url: "https://github.com/laxamentumtech/Audnexus.bundle/archive/refs/heads/main.zip",
+            zip_url: "https://github.com/laxamentumtech/Audnexus.bundle/archive/4d204bf387e1a6ae844ebd2cc73b61db7540c11e.zip",
             bundle_name: "Audnexus.bundle",
             verified: true,
         },
@@ -107,7 +107,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "950",
             github_url: "https://github.com/ukdtom/WebTools.bundle",
-            zip_url: "https://github.com/ukdtom/WebTools.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/ukdtom/WebTools.bundle/archive/980f652a08cb14b3749cbfce7682ac755dac15f0.zip",
             bundle_name: "WebTools.bundle",
             verified: true,
         },
@@ -122,7 +122,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "850",
             github_url: "https://github.com/ZeroQI/Absolute-Series-Scanner",
-            zip_url: "https://github.com/ZeroQI/Absolute-Series-Scanner/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/ZeroQI/Absolute-Series-Scanner/archive/02fe3e5c4c317bb962eea7c51531b7490d83579d.zip",
             bundle_name: "Absolute-Series-Scanner",
             verified: true,
         },
@@ -137,7 +137,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "LGPL-3.0",
             stars: "680",
             github_url: "https://github.com/Cigaras/IPTV.bundle",
-            zip_url: "https://github.com/Cigaras/IPTV.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/Cigaras/IPTV.bundle/archive/606fa218e7a79393d2c347b60545d5a670a490f5.zip",
             bundle_name: "IPTV.bundle",
             verified: true,
         },
@@ -152,7 +152,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "MIT",
             stars: "320",
             github_url: "https://github.com/seanap/Audiobooks.bundle",
-            zip_url: "https://github.com/seanap/Audiobooks.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/seanap/Audiobooks.bundle/archive/2dad6991d98aaf81f3e3cf8714ff4ff8231bf7a2.zip",
             bundle_name: "Audiobooks.bundle",
             verified: true,
         },
@@ -167,7 +167,7 @@ pub fn catalog() -> Vec<StorePlugin> {
             license: "GPL-3.0",
             stars: "195",
             github_url: "https://github.com/Fribb/MyAnimeList.bundle",
-            zip_url: "https://github.com/Fribb/MyAnimeList.bundle/archive/refs/heads/master.zip",
+            zip_url: "https://github.com/Fribb/MyAnimeList.bundle/archive/bd9b79d4629c0aae214026991bc8819977c55e7c.zip",
             bundle_name: "MyAnimeList.bundle",
             verified: true,
         },
@@ -261,36 +261,14 @@ pub async fn download_and_install(
         .build()
         .map_err(PlexMetaForgeError::Http)?;
 
-    // Construit la liste des URLs à essayer dans l'ordre
-    let head_url = {
-        // Extrait le préfixe repo : https://github.com/owner/repo
-        let base = zip_url
-            .split("/archive/")
-            .next()
-            .unwrap_or(zip_url);
-        format!("{}/archive/HEAD.zip", base)
-    };
-    let alt_branch = if zip_url.contains("/master.zip") {
-        zip_url.replace("/master.zip", "/main.zip")
-    } else if zip_url.contains("/main.zip") {
-        zip_url.replace("/main.zip", "/master.zip")
-    } else {
-        zip_url.to_string()
-    };
-
-    let candidates: Vec<String> = vec![
-        zip_url.to_string(),
-        alt_branch,
-        head_url,
-    ];
+    // Archive épinglée sur un commit (contenu immuable) : pas de repli vers master/main/HEAD,
+    // qui installerait du code non relu poussé depuis sur une branche mobile.
+    // Mettre à jour un greffon = changer son commit dans le catalogue ci-dessus après relecture.
+    let candidates: Vec<String> = vec![zip_url.to_string()];
 
     let mut last_status = reqwest::StatusCode::NOT_FOUND;
     let mut success_resp: Option<reqwest::Response> = None;
     let mut used_url = zip_url.to_string();
-
-    // Déduplique les candidats (cas où alt_branch == zip_url)
-    let mut seen = std::collections::HashSet::new();
-    let candidates: Vec<String> = candidates.into_iter().filter(|u| seen.insert(u.clone())).collect();
 
     for url in &candidates {
         match client.get(url).send().await {
@@ -401,7 +379,7 @@ fn find_zip_root(archive: &mut zip::ZipArchive<std::io::Cursor<Vec<u8>>>, bundle
         }
     }
 
-    // Priority 2: GitHub archive suffix patterns (e.g. Hama.bundle-master/, repo-main/)
+    // Priority 2: GitHub archive suffix patterns (e.g. Hama.bundle-master/, repo-main/ ; archive épinglée : repo-<commit>/ couvert par la priorité 1 ou le repli)
     for dir in &top_dirs {
         let lower = dir.to_lowercase();
         if lower.contains("-master/") || lower.contains("-main/") || lower.ends_with("-master/") {
@@ -453,6 +431,14 @@ mod catalog_url_tests {
         ids.sort(); ids.dedup(); zips.sort(); zips.dedup();
         assert_eq!(ids.len(), c.len(), "id en double");
         assert_eq!(zips.len(), c.len(), "meme depot liste deux fois");
+    }
+
+    #[test]
+    fn every_catalog_url_is_pinned_to_a_commit() {
+        for p in catalog() {
+            let sha = p.zip_url.rsplit('/').next().unwrap().trim_end_matches(".zip");
+            assert!(sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()), "branche mobile : {}", p.zip_url);
+        }
     }
 
     /// Reseau requis : `cargo test -- --ignored`. Installe chaque entree du catalogue pour de vrai
